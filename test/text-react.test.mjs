@@ -27,3 +27,23 @@ describe("textToReact / reactToText (the composed corner of the Text/DOM/React t
     assert.equal(reactToText(textToReact(original)), original);
   });
 });
+
+describe("reactToText input handling", () => {
+  const el = (type, props) => ({ $$typeof: Symbol.for("react.element"), type, props });
+
+  it("never creates nodes in the live document, so loading/event attributes stay inactive", (t) => {
+    const spies = ["createElement", "createElementNS", "createTextNode", "createDocumentFragment"].map((name) =>
+      t.mock.method(document, name),
+    );
+    const input = el(Symbol.for("react.fragment"), {
+      children: [el("img", { src: "x", onerror: "void 0" }), el("svg", { children: el("g", {}) }), "t"],
+    });
+    assert.equal(reactToText(input), '<img src="x" onerror="void 0">\n<svg><g></g></svg>\nt'.replaceAll("\n", ""));
+    assert.deepEqual(spies.map((spy) => spy.mock.callCount()), [0, 0, 0, 0]);
+  });
+
+  it("plain text survives the React round trip, escaped", () => {
+    assert.equal(reactToText(textToReact("hello")), "hello");
+    assert.equal(reactToText("a < b"), "a &lt; b");
+  });
+});

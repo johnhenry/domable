@@ -121,8 +121,15 @@ function applyStyleObject(element, declarations) {
     return;
   }
   for (const [name, value] of entries) {
-    if (name.includes("-")) style.setProperty(name, String(value));
-    else style[name] = String(value);
+    const text = String(value);
+    const important = /\s*!\s*important\s*$/i;
+    if (important.test(text)) {
+      // Neither `style[key] =` nor a two-argument `setProperty` accepts
+      // `!important` inside the value; it is silently ignored.
+      const property = name.startsWith("--") ? name : kebab(name).replace(/^ms-/, "-ms-");
+      style.setProperty(property, text.replace(important, ""), "important");
+    } else if (name.includes("-")) style.setProperty(name, text);
+    else style[name] = text;
   }
 }
 
@@ -159,8 +166,11 @@ function addListener(target, type, spec) {
  *   `createSVGElement`/`createMathMLElement` below).
  * @returns {(tag?: *, props?: *, ...children: Array<*>) => Element|DocumentFragment}
  */
-export function createElementNS(namespace = null) {
+export function createElementNS(namespace = null, targetDocument) {
   return (tag = "", props = {}, ...children) => {
+    // `targetDocument` is used by `reactToDom`; everything else builds in the
+    // global document, looked up at call time.
+    const doc = targetDocument ?? globalThis.document;
     if (props === null || props === undefined) props = {};
     if (typeof tag !== "string" && isChildShaped(tag)) {
       // `props` may genuinely be a second child (passed positionally where
@@ -183,9 +193,11 @@ export function createElementNS(namespace = null) {
 
     const element = tag
       ? namespace === null
-        ? globalThis.document.createElement(tag)
-        : globalThis.document.createElementNS(namespace, tag)
-      : new globalThis.DocumentFragment();
+        ? doc.createElement(tag)
+        : doc.createElementNS(namespace, tag)
+      : targetDocument
+        ? targetDocument.createDocumentFragment()
+        : new globalThis.DocumentFragment();
 
     const properties = [];
 
@@ -226,7 +238,7 @@ export function createElementNS(namespace = null) {
     }
 
     for (const child of flattenChildren(children)) {
-      element.append(typeof child === "string" ? globalThis.document.createTextNode(child) : child);
+      element.append(typeof child === "string" ? doc.createTextNode(child) : child);
     }
 
     // Properties last: after children (a `<select>`'s `.value` needs its

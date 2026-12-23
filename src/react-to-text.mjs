@@ -9,9 +9,14 @@ import reactToDom from "./react-to-dom.mjs";
 import domToText from "./dom-to-text.mjs";
 
 /**
- * @param {{$$typeof?: symbol, type?: *, props?: object}} reactElement
+ * Builds in a detached, inert document, so nothing in the input loads or runs
+ * while being converted. Not a sanitizer: the returned markup keeps every
+ * attribute of the input. Custom elements are not upgraded there.
+ *
+ * @param {{$$typeof?: symbol, type?: *, props?: object}|string|number|bigint|Array} reactElement
  * @returns {string}
  */
 export default function reactToText(reactElement) {
-  return domToText(reactToDom(reactElement));
+  const inert = globalThis.document.implementation?.createHTMLDocument?.("");
+  return domToText(reactToDom(reactElement, null, inert));
 }

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import domToHyperscript, { hyperscriptToSource, domToSource } from "../src/dom-to-hyperscript.mjs";
-import createElement from "../src/create-element.mjs";
+import createElement, { createSVGElement, createMathMLElement } from "../src/create-element.mjs";
 
 describe("domToHyperscript", () => {
   it("converts a plain element to a {tag, props, children} data structure", () => {
@@ -70,5 +70,34 @@ describe("domToSource", () => {
     const el = document.createElement("div");
     el.append(document.createTextNode("x"));
     assert.equal(domToSource(el), 'createElement("div", {}, "x")');
+  });
+});
+
+describe("domToSource for SVG, MathML and <template>", () => {
+  const parse = (html) => {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.content.firstChild;
+  };
+
+  it("emits namespace factories so the rebuilt nodes keep their namespace and tag case", () => {
+    const original = parse("<div><svg><clipPath></clipPath><foreignObject><p>x</p></foreignObject></svg><math><mi>y</mi></math></div>");
+    const source = domToSource(original);
+    const rebuilt = new Function(
+      "createElement", "createSVGElement", "createMathMLElement", `return ${source};`,
+    )(createElement, createSVGElement, createMathMLElement);
+    const names = (root) => [...root.querySelectorAll("*")].map((n) => `${n.namespaceURI} ${n.tagName}`);
+    assert.deepEqual(names(rebuilt), names(original));
+    assert.match(source, /createSVGElement\("clipPath"/);
+  });
+
+  it("a custom fn is used for every node unless svgFn/mathFn are given", () => {
+    const svg = parse("<svg><g></g></svg>");
+    assert.equal(domToSource(svg, { fn: "h" }), 'h("svg", {}, h("g", {}))');
+    assert.equal(domToSource(svg, { fn: "h", svgFn: "s" }), 's("svg", {}, s("g", {}))');
+  });
+
+  it("includes <template> content", () => {
+    assert.match(domToSource(parse("<template><p>x</p></template>")), /createElement\("p", \{\}, "x"\)/);
   });
 });

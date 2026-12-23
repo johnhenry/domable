@@ -25,10 +25,7 @@
  * correct, expected behavior, not a gap to fix.
  */
 
-const VOID_ELEMENTS = new Set([
-  "area", "base", "br", "col", "embed", "hr", "img", "input",
-  "link", "meta", "param", "source", "track", "wbr",
-]);
+import { VOID_ELEMENTS, tagName, childNodesOf } from "./_tag-name.mjs";
 
 /** Elements whose text content is never HTML-escaped when serialized (matches the HTML spec's "raw text element" category). */
 const RAW_TEXT_ELEMENTS = new Set(["script", "style"]);
@@ -36,6 +33,8 @@ const RAW_TEXT_ELEMENTS = new Set(["script", "style"]);
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 const COMMENT_NODE = 8;
+const DOCUMENT_NODE = 9;
+const DOCUMENT_TYPE_NODE = 10;
 const DOCUMENT_FRAGMENT_NODE = 11;
 
 /** @param {string} str @returns {string} */
@@ -63,21 +62,31 @@ function serializeElement(el) {
   return serializeManually(el);
 }
 
+/** @param {Element} el @param {ShadowRoot[]} [out] @returns {ShadowRoot[]} Every open shadow root on or under `el`, nested ones included. */
+function openShadowRoots(el, out = []) {
+  if (el.shadowRoot) {
+    out.push(el.shadowRoot);
+    for (const child of el.shadowRoot.children) openShadowRoots(child, out);
+  }
+  for (const child of el.children) openShadowRoots(child, out);
+  return out;
+}
+
 /** @param {Element} el @returns {string} */
 function serializeWithNativeGetHTML(el) {
   // getHTML() (when present) serializes an element's *contents*, not the
   // element's own opening/closing tag -- mirror that by wrapping it in the
   // tag ourselves, matching outerHTML's contract (the whole element, not
   // just its children).
-  const tag = el.tagName.toLowerCase();
+  const tag = tagName(el);
   const attrs = serializeAttrs(el);
   if (VOID_ELEMENTS.has(tag)) return `<${tag}${attrs}>`;
-  return `<${tag}${attrs}>${el.getHTML({ serializableShadowRoots: true })}</${tag}>`;
+  return `<${tag}${attrs}>${el.getHTML({ serializableShadowRoots: true, shadowRoots: openShadowRoots(el) })}</${tag}>`;
 }
 
 /** @param {Element} el @returns {string} */
 function serializeManually(el) {
-  const tag = el.tagName.toLowerCase();
+  const tag = tagName(el);
   const attrs = serializeAttrs(el);
   if (VOID_ELEMENTS.has(tag)) return `<${tag}${attrs}>`;
 
@@ -85,14 +94,19 @@ function serializeManually(el) {
   if (el.shadowRoot) {
     inner += `<template shadowrootmode="${el.shadowRoot.mode}">${serializeChildren(el.shadowRoot)}</template>`;
   }
-  inner += RAW_TEXT_ELEMENTS.has(tag) ? el.textContent : serializeChildren(el);
+  inner += RAW_TEXT_ELEMENTS.has(tag) ? el.textContent : serializeNodes(childNodesOf(el));
   return `<${tag}${attrs}>${inner}</${tag}>`;
 }
 
 /** @param {Node} parent @returns {string} */
 function serializeChildren(parent) {
+  return serializeNodes(parent.childNodes);
+}
+
+/** @param {Iterable<Node>} nodes @returns {string} */
+function serializeNodes(nodes) {
   let out = "";
-  for (const child of parent.childNodes) out += serializeNode(child);
+  for (const node of nodes) out += serializeNode(node);
   return out;
 }
 
@@ -106,7 +120,10 @@ function serializeNode(node) {
     case COMMENT_NODE:
       return `<!--${node.nodeValue}-->`;
     case DOCUMENT_FRAGMENT_NODE:
+    case DOCUMENT_NODE:
       return serializeChildren(node);
+    case DOCUMENT_TYPE_NODE:
+      return `<!DOCTYPE ${node.name}>`;
     default:
       return "";
   }

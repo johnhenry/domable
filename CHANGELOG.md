@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased
+
+**Safety**
+
+- `reactToText` now builds in a detached, inert document, so nothing in the
+  input runs or loads during conversion. Custom elements are no longer
+  upgraded there, so their shadow roots no longer appear in its output.
+- `reactToDom` takes an optional third argument, the document to build in.
+  Neither function is a sanitizer.
+
+**Fixed**
+
+- `reactToDom`/`reactToText`: number children and nested arrays are no longer
+  dropped; a plain string or number becomes a text node; `htmlFor`,
+  `dangerouslySetInnerHTML`, `xlinkHref` and camelCase SVG presentation props
+  are mapped; `xlink:*`/`xml:*` attributes keep their namespace in SVG and
+  MathML; `<template>` children go into its content.
+- A component `type` throws an explanatory `TypeError` (it was a
+  `DOMException`).
+- camelCase SVG tag names (`linearGradient`, `clipPath`, `foreignObject`, ...)
+  are no longer lowercased by `domToText`, `domToReact` or `domToHyperscript`.
+- `<template>` content is no longer lost by `domToReact`, `domToHyperscript`,
+  or `domToText` without native `getHTML()`.
+- `domToText` with native `getHTML()` includes open shadow roots that were not
+  attached as `serializable`, and `domToText(document)` is no longer `""`.
+- `domToSource` calls `createSVGElement`/`createMathMLElement` for SVG and
+  MathML (new options `svgFn`, `mathFn`; `domToHyperscript` adds a
+  `namespace` field to those nodes).
+- `createElement` style objects honour `!important` instead of dropping the
+  declaration.
+- Types: a string tag now returns `Element` (so `.outerHTML` type-checks);
+  `reactToDom`/`reactToText` accept `domToReact`'s full return type.
+
+**Changed**
+
+- `domToReact` returns `style` as an object (it was the attribute string,
+  which React rejects) and omits `children` on empty void elements. As a
+  result, `reactToText(textToReact(html))` writes styles in the browser's
+  normalised form, without declarations the browser does not understand.
+
+**Added**
+
+- `search` in `@johnhenry/domable/html`.
+
 ## 0.0.2
 
 **#9 -- `createElement` gains event listeners, DOM properties, conditional

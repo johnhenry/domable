@@ -20,6 +20,9 @@
  *     actually want.
  */
 
+import { SVG_NAMESPACE, MATHML_NAMESPACE } from "./create-element.mjs";
+import { tagName, childNodesOf } from "./_tag-name.mjs";
+
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 const DOCUMENT_FRAGMENT_NODE = 11;
@@ -31,6 +34,7 @@ const DOCUMENT_FRAGMENT_NODE = 11;
  * @property {object} props Attribute name/value pairs (always plain
  *   strings, since DOM attributes are always strings).
  * @property {Array<HyperscriptNode|string>} children
+ * @property {string} [namespace] Set for SVG and MathML elements only.
  */
 
 /**
@@ -47,11 +51,15 @@ export default function domToHyperscript(dom) {
   if (dom.nodeType === ELEMENT_NODE) {
     const props = {};
     for (const attr of dom.attributes) props[attr.name] = attr.value;
-    return {
-      tag: dom.tagName.toLowerCase(),
+    const node = {
+      tag: tagName(dom),
       props,
-      children: [...dom.childNodes].map(domToHyperscript),
+      children: childNodesOf(dom).map(domToHyperscript),
     };
+    if (dom.namespaceURI === SVG_NAMESPACE || dom.namespaceURI === MATHML_NAMESPACE) {
+      node.namespace = dom.namespaceURI;
+    }
+    return node;
   }
 
   return { tag: null, props: {}, children: [] };
@@ -61,22 +69,32 @@ export default function domToHyperscript(dom) {
  * @param {HyperscriptNode|string} node
  * @param {object} [options]
  * @param {string} [options.fn='createElement'] Identifier the emitted source calls.
+ * @param {string} [options.svgFn] Identifier called for SVG elements. Default
+ *   `createSVGElement`, or `fn` when a custom `fn` is given.
+ * @param {string} [options.mathFn] The same for MathML elements; default
+ *   `createMathMLElement`.
  * @param {string} [options.indent] When set, pretty-prints with this indent unit; single-line otherwise.
  * @returns {string}
  */
 export function hyperscriptToSource(node, options = {}) {
   const { fn = "createElement", indent } = options;
-  return render(node, fn, indent, 0);
+  const custom = fn !== "createElement";
+  const {
+    svgFn = custom ? fn : "createSVGElement",
+    mathFn = custom ? fn : "createMathMLElement",
+  } = options;
+  const fnFor = { [SVG_NAMESPACE]: svgFn, [MATHML_NAMESPACE]: mathFn };
+  return render(node, (n) => fnFor[n.namespace] ?? fn, indent, 0);
 }
 
 /**
  * @param {HyperscriptNode|string} node
- * @param {string} fn
+ * @param {(node: HyperscriptNode) => string} fnFor
  * @param {string|undefined} indent
  * @param {number} depth
  * @returns {string}
  */
-function render(node, fn, indent, depth) {
+function render(node, fnFor, indent, depth) {
   if (typeof node === "string") return JSON.stringify(node);
 
   const nl = indent ? "\n" + indent.repeat(depth + 1) : "";
@@ -86,9 +104,10 @@ function render(node, fn, indent, depth) {
   const args = [
     JSON.stringify(node.tag),
     JSON.stringify(node.props ?? {}),
-    ...(node.children ?? []).map((child) => render(child, fn, indent, depth + 1)),
+    ...(node.children ?? []).map((child) => render(child, fnFor, indent, depth + 1)),
   ];
 
+  const fn = fnFor(node);
   if (!indent) return `${fn}(${args.join(", ")})`;
   return `${fn}(${nl}${args.join(sep)}${closeNl})`;
 }

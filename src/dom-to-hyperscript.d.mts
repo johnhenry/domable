@@ -14,6 +14,8 @@ export interface HyperscriptNode {
   /** Attribute name/value pairs (always plain strings, since DOM attributes are always strings). */
   props: Record<string, string>;
   children: Array<HyperscriptNode | string>;
+  /** Set for SVG and MathML elements only. */
+  namespace?: string;
 }
 
 /**
@@ -27,6 +29,10 @@ export default domToHyperscript;
 export interface HyperscriptToSourceOptions {
   /** Identifier the emitted source calls. Default `"createElement"`. */
   fn?: string;
+  /** Identifier called for SVG elements. Default `"createSVGElement"`, or `fn` when a custom `fn` is given. */
+  svgFn?: string;
+  /** Identifier called for MathML elements. Default `"createMathMLElement"`, or `fn` when a custom `fn` is given. */
+  mathFn?: string;
   /** When set, pretty-prints with this indent unit; single-line otherwise. */
   indent?: string;
 }

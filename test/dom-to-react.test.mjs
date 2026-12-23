@@ -57,3 +57,39 @@ describe("domToReact", () => {
     assert.equal(domToReact(comment), null);
   });
 });
+
+describe("domToReact output as React input", () => {
+  const parse = (html) => {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return domToReact(template.content);
+  };
+
+  it("turns a style string into a style object", () => {
+    const style = `color: red; background-image: url("a;b.png"); --gap: 2px; -webkit-line-clamp: 2; -ms-flex: 1; margin: 0 !important;`;
+    const el = document.createElement("p");
+    el.setAttribute("style", style);
+    assert.deepEqual(domToReact(el).props.style, {
+      color: "red",
+      backgroundImage: 'url("a;b.png")',
+      "--gap": "2px",
+      WebkitLineClamp: "2",
+      msFlex: "1",
+      margin: "0 !important",
+    });
+  });
+
+  it("gives void elements no children prop", () => {
+    assert.equal("children" in parse("<br>").props, false);
+    assert.equal("children" in parse('<input type="text">').props, false);
+  });
+
+  it("keeps camelCase SVG tag names", () => {
+    const svg = parse("<svg><defs><linearGradient></linearGradient><clipPath></clipPath></defs></svg>");
+    assert.deepEqual(svg.props.children[0].props.children.map((c) => c.type), ["linearGradient", "clipPath"]);
+  });
+
+  it("includes <template> content", () => {
+    assert.equal(parse("<template><p>x</p></template>").props.children[0].type, "p");
+  });
+});

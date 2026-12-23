@@ -125,3 +125,60 @@ describe("reactToDom inherits createElement's prop rules (#9)", () => {
     assert.equal(clicks, 1);
   });
 });
+
+describe("reactToDom React-shaped input", () => {
+  it("keeps number children and flattens nested arrays", () => {
+    const list = el("ul", { children: [el("li", { children: "h" }), [el("li", { children: ["n: ", 5] }), [0, false, null]]] });
+    assert.equal(reactToDom(list).outerHTML, "<ul><li>h</li><li>n: 5</li>0</ul>");
+  });
+
+  it("converts a plain string or number to a text node", () => {
+    for (const [input, text] of [["hello", "hello"], [5, "5"]]) {
+      const node = reactToDom(input);
+      assert.equal(node.nodeType, 3);
+      assert.equal(node.nodeValue, text);
+    }
+  });
+
+  it("maps htmlFor to the for attribute", () => {
+    assert.equal(reactToDom(el("label", { htmlFor: "x" })).getAttribute("for"), "x");
+  });
+
+  it("maps camelCase SVG presentation props to SVG attribute names, leaving viewBox alone", () => {
+    const svg = reactToDom(el("svg", { viewBox: "0 0 1 1", children: el("path", { strokeWidth: "2", fillRule: "evenodd" }) }));
+    assert.equal(svg.getAttribute("viewBox"), "0 0 1 1");
+    assert.equal(svg.firstChild.getAttribute("stroke-width"), "2");
+    assert.equal(svg.firstChild.getAttribute("fill-rule"), "evenodd");
+  });
+
+  it("puts xlink:href (and xlinkHref) in the XLink namespace", () => {
+    for (const name of ["xlink:href", "xlinkHref"]) {
+      const svg = reactToDom(el("svg", { children: el("use", { [name]: "#a" }) }));
+      assert.equal(svg.firstChild.getAttributeNS("http://www.w3.org/1999/xlink", "href"), "#a");
+    }
+  });
+
+  it("applies dangerouslySetInnerHTML as markup, and rejects it combined with children", () => {
+    const __html = "<b>x</b>";
+    assert.equal(reactToDom(el("div", { dangerouslySetInnerHTML: { __html } })).outerHTML, "<div><b>x</b></div>");
+    assert.throws(() => reactToDom(el("div", { dangerouslySetInnerHTML: { __html }, children: "y" })), /dangerouslySetInnerHTML/);
+  });
+
+  it("rejects a component type with an explanatory TypeError", () => {
+    assert.throws(() => reactToDom(el(() => null, {})), { name: "TypeError", message: /components are not rendered/ });
+  });
+
+  it("puts a <template>'s children in its content", () => {
+    const template = reactToDom(el("template", { children: el("p", { children: "x" }) }));
+    assert.equal(template.content.firstChild?.outerHTML, "<p>x</p>");
+    assert.equal(template.childNodes.length, 0);
+  });
+
+  it("builds into a given document without touching the live one", () => {
+    const inert = document.implementation.createHTMLDocument("");
+    const node = reactToDom(el("div", { children: [el("img", {}), "t"] }), null, inert);
+    assert.equal(node.ownerDocument, inert);
+    assert.equal(node.firstChild.ownerDocument, inert);
+    assert.equal(reactToDom(el(Symbol.for("react.fragment"), {}), null, inert).ownerDocument, inert);
+  });
+});

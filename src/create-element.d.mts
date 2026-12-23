@@ -60,11 +60,11 @@ export interface ElementProps {
  * positionally instead) to get a `DocumentFragment` of children back. When
  * `tag` is a non-empty string, the return is always a real `Element`.
  */
-export type ElementFactory = (
-  tag?: string | Child,
-  props?: ElementProps | Child | null,
-  ...children: Child[]
-) => Element | DocumentFragment;
+export type ElementFactory = {
+  (tag: "", props?: ElementProps | Child | null, ...children: Child[]): DocumentFragment;
+  (tag: string, props?: ElementProps | Child | null, ...children: Child[]): Element;
+  (tag?: string | Child, props?: ElementProps | Child | null, ...children: Child[]): Element | DocumentFragment;
+};
 
 /**
  * @param namespace `null` (default) for `document.createElement`, or an XML
