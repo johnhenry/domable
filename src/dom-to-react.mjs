@@ -23,12 +23,56 @@
  * real React's own convention (`react-to-dom.mjs` translates it back).
  */
 
+import { HTML_NAMESPACE, VOID_ELEMENTS, tagName, childNodesOf } from "./_tag-name.mjs";
+
 const $$typeof = Symbol.for("react.element");
 const REACT_FRAGMENT_SYMBOL = Symbol.for("react.fragment");
 
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 const DOCUMENT_FRAGMENT_NODE = 11;
+
+/**
+ * @param {string} name A CSS property name.
+ * @returns {string} The React style-object key: `font-size` -> `fontSize`,
+ *   `-webkit-x` -> `WebkitX`, `-ms-x` -> `msX`; `--custom` names unchanged.
+ */
+function styleKey(name) {
+  if (name.startsWith("--")) return name;
+  return name
+    .toLowerCase()
+    .replace(/^-ms-/, "ms-")
+    .replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+/**
+ * Split a `style` attribute into the object form React requires. `;` inside
+ * quotes, parentheses or comments does not end a declaration.
+ * @param {string} css
+ * @returns {Record<string, string>}
+ */
+function parseStyle(css) {
+  const style = {};
+  const tokens = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?|\\[\s\S]|[\s\S]/g;
+  let depth = 0;
+  let declaration = "";
+  const flush = () => {
+    const colon = declaration.indexOf(":");
+    const name = declaration.slice(0, colon).trim();
+    const value = declaration.slice(colon + 1).trim();
+    if (colon > 0 && name && value) style[styleKey(name)] = value;
+    declaration = "";
+  };
+  for (const [token] of css.matchAll(tokens)) {
+    if (token.startsWith("/*")) continue;
+    if (token === "(") depth++;
+    else if (token === ")") depth--;
+    if (token === ";" && depth <= 0) flush();
+    else declaration += token;
+  }
+  flush();
+  return style;
+}
 
 /** @param {*} type @param {object} props @returns {object} */
 function element(type, props) {
@@ -58,12 +102,14 @@ export default function domToReact(dom) {
   if (dom.nodeType === ELEMENT_NODE) {
     const props = {};
     for (const attr of dom.attributes) {
-      props[attr.name === "class" ? "className" : attr.name] = attr.value;
+      if (attr.name === "style") props.style = parseStyle(attr.value);
+      else props[attr.name === "class" ? "className" : attr.name] = attr.value;
     }
-    const children = [];
-    for (const child of dom.childNodes) children.push(domToReact(child));
-    props.children = children;
-    return element(dom.tagName.toLowerCase(), props);
+    const children = childNodesOf(dom).map(domToReact);
+    // React throws if a void element has a `children` prop, even an empty one.
+    const isVoid = dom.namespaceURI === HTML_NAMESPACE && VOID_ELEMENTS.has(dom.localName);
+    if (!isVoid || children.length) props.children = children;
+    return element(tagName(dom), props);
   }
 
   if (dom.nodeType === TEXT_NODE) return dom.nodeValue;

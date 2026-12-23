@@ -93,6 +93,7 @@ export const ruby = (a, ...c) => t("ruby", a, ...c);
 export const s = (a, ...c) => t("s", a, ...c);
 export const samp = (a, ...c) => t("samp", a, ...c);
 export const script = (a, ...c) => t("script", a, ...c);
+export const search = (a, ...c) => t("search", a, ...c);
 export const section = (a, ...c) => t("section", a, ...c);
 export const select = (a, ...c) => t("select", a, ...c);
 export const slot = (a, ...c) => t("slot", a, ...c);

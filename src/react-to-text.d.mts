@@ -8,6 +8,8 @@ import type { ReactElementLike } from "./dom-to-react.mjs";
  * composition of `reactToDom` + `domToText`).
  * @param reactElement
  */
-declare function reactToText(reactElement?: ReactElementLike | null): string;
+declare function reactToText(
+  reactElement?: ReactElementLike | string | number | bigint | readonly unknown[] | null,
+): string;
 
 export default reactToText;

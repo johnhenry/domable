@@ -12,9 +12,17 @@ import type { ReactElementLike } from "./dom-to-react.mjs";
  *   for the default HTML namespace). Callers never need to pass this; it's
  *   threaded through the function's own recursion once a `svg`/`math`
  *   element switches it.
- * @returns An `Element` for a typed element, or a `DocumentFragment` for a
- *   Fragment (including the default when `reactElement` is `null`/`undefined`).
+ * @param targetDocument The document to create nodes in (default
+ *   `globalThis.document`). Pass an inert one for input you do not trust;
+ *   this function is not a sanitizer.
+ * @returns An `Element` for a typed element, a `Text` for a string or number,
+ *   or a `DocumentFragment` for a Fragment or list (including the default when
+ *   `reactElement` is `null`/`undefined`).
  */
-declare function reactToDom(reactElement?: ReactElementLike | null, namespace?: string | null): Node;
+declare function reactToDom(
+  reactElement?: ReactElementLike | string | number | bigint | readonly unknown[] | null,
+  namespace?: string | null,
+  targetDocument?: Document,
+): Node;
 
 export default reactToDom;

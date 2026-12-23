@@ -80,10 +80,28 @@ reactToText(react);                                         // -> '<div>hi</div>
 ```
 
 React itself is never imported or required -- these produce/consume plain
-objects matching the real shape `React.createElement()` returns
-(`$$typeof: Symbol.for("react.element")`, etc.), so the result is usable
-anywhere a real React element is (passed to `ReactDOM.render()`, diffed by
-React itself, ...) without this package depending on React.
+objects shaped like React elements. `domToReact` gives `style` as an object
+and leaves `children` off void elements, which React requires.
+
+**React versions.** The objects carry `$$typeof:
+Symbol.for("react.element")`, which React 18 (and earlier) renders. React 19
+uses a different marker and rejects them ("Objects are not valid as a React
+child").
+
+In the other direction, `reactToDom`/`reactToText` accept strings, numbers
+and nested arrays as children; map `className`, `htmlFor`,
+`dangerouslySetInnerHTML`, `xlinkHref` and React's camelCase SVG presentation
+props (`strokeWidth` to `stroke-width`, ...); and throw a `TypeError` for
+function or class components, which they do not render.
+
+**Not a sanitizer.** `reactToText` builds in a detached, inert document, so
+nothing in the input runs or loads while being converted (custom elements are
+not upgraded there, so their shadow roots are not in the output). Its output
+still contains whatever the input did. `reactToDom` builds in the live
+`document` by default, where an `onerror` attribute fires even if the node is
+never inserted. For input you don't trust, pass an inert document --
+`reactToDom(obj, null, document.implementation.createHTMLDocument())` -- and
+sanitize before adopting the result.
 
 ## `createElement` -- a hyperscript DOM builder
 
@@ -224,17 +242,19 @@ Writes its own serializer rather than just joining `.outerHTML` strings,
 specifically so it can round-trip what `simple-element` (below) builds:
 `.outerHTML` never descends into shadow trees, so a shadow-DOM custom element
 serialized that way would silently lose its entire contents.
-`domToText`/`domToSource` (see `dom-to-hyperscript`, below) walk
-`element.shadowRoot` and emit
+`domToText` walks every open
+`element.shadowRoot` and emits
 [Declarative Shadow DOM](https://web.dev/articles/declarative-shadow-dom)
-syntax (`<template shadowrootmode="open">...</template>`) instead. Uses the
+syntax (`<template shadowrootmode="open">...</template>`). Uses the
 native `Element#getHTML({serializableShadowRoots})` where available (newer
 browsers), falling back to a manual walker everywhere else. `open` shadow
 roots built by `simple-element` (below) are attached with
 `serializable: true` specifically so that native path includes them, rather
 than silently omitting their contents (`serializable` is a separate,
 `attachShadow()`-time flag independent of `mode` -- it, not `mode`, is what
-`getHTML()`'s `serializableShadowRoots` option actually checks).
+`getHTML()`'s `serializableShadowRoots` option actually checks). Open roots
+you attach yourself without that flag are passed to `getHTML()` explicitly,
+so they are included too.
 
 **Known limitation, not a bug**: a `mode: 'closed'` shadow root is invisible
 to `element.shadowRoot` by design -- there is no way for *any* serializer,
@@ -299,6 +319,7 @@ shape -- useful for devtools/codegen ("show me the `createElement()` source
 that would rebuild this node").
 
 ```javascript
+import createElement from "@johnhenry/domable/create-element";
 import domToHyperscript, { hyperscriptToSource, domToSource } from "@johnhenry/domable/dom-to-hyperscript";
 
 const el = createElement("div", { id: "foo" }, createElement("span", {}, "hi"));
@@ -312,6 +333,13 @@ domToSource(el);
 domToSource(el, { indent: "  " }); // pretty-printed, multi-line
 domToSource(el, { fn: "h" });      // call a different identifier, e.g. for a different hyperscript lib
 ```
+
+SVG and MathML elements carry a `namespace` field, and the source calls
+`createSVGElement`/`createMathMLElement` for them, so import those where you
+evaluate it. With a custom `fn`, that name is used for every element unless
+you also give `svgFn`/`mathFn`. Shadow roots are not included. A
+`<template>`'s content is emitted as ordinary children, which `createElement`
+appends to the template element itself, not to `template.content`.
 
 Note: `domToHyperscript`'s `props` keeps `class` as `class` (targets
 `create-element`'s own attribute convention) -- unlike `domToReact`, which
@@ -369,9 +397,13 @@ real, previously-undetected bugs -- fixed here, not silently ported:
   inside SVG), and `reactToDom` does not replicate that one exception. Build
   `<foreignObject>` content with `createElement`/the `html` tag shorthands
   directly (not through `reactToDom`) if you need this.
+- **None of these functions sanitizes.** Don't pass untrusted markup or
+  objects to `reactToDom` or `simple-element` in a live document.
+- **`domToReact` output is not accepted by React 19** (see
+  [The conversion matrix](#the-conversion-matrix)).
 - **Closed shadow roots cannot be serialized.** A `mode: 'closed'` shadow
   root makes `element.shadowRoot` return `null` by design -- there is no
-  API surface for `domToText`/`domToSource` (or any other serializer,
+  API surface for `domToText` (or any other serializer,
   native or not) to reach content it was never handed. A closed custom
   element serializes as just its host tag, with no shadow content. This is
   correct, expected behavior, not a bug to fix -- see
@@ -405,13 +437,9 @@ real, previously-undetected bugs -- fixed here, not silently ported:
 
 ## Family
 
-- [`@johnhenry/domkit`](https://github.com/johnhenry/domkit) — a toolkit of
-  ~35 custom elements, shadow-DOM/component-authoring primitives, and
-  DOM/React interop glue, built on top of this package's conversions.
-  domkit carries a hard npm dependency on domable (`simple-element` for its
-  custom-element factories, `text-to-dom`/`dom-to-react`/`react-to-dom` for
-  interop) rather than vendoring a second copy — domable is upstream of it,
-  not the reverse.
+- [`@johnhenry/domkit`](https://github.com/johnhenry/domkit) — custom
+  elements and DOM utilities. It used to depend on domable and is now
+  dependency-free.
 
 ## License
 

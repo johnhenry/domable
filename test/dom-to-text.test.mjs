@@ -91,3 +91,39 @@ describe("domToText", () => {
     );
   });
 });
+
+describe("domToText serialization gaps", () => {
+  const parse = (html) => {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.content.firstChild;
+  };
+
+  it("keeps camelCase SVG tag names", () => {
+    const html = '<svg><linearGradient id="g"></linearGradient><foreignObject></foreignObject></svg>';
+    assert.equal(domToText(parse(html)), html);
+  });
+
+  it("includes <template> content", () => {
+    const html = "<div><template><p>x</p></template></div>";
+    assert.equal(domToText(parse(html)), html);
+  });
+
+  it("serializes a Document, doctype included", () => {
+    const doc = document.implementation.createHTMLDocument("t");
+    assert.equal(domToText(doc), "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>");
+  });
+
+  it("hands every open shadow root, nested ones included, to native getHTML()", () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    const inner = root.appendChild(document.createElement("div"));
+    const innerRoot = inner.attachShadow({ mode: "open" });
+    host.appendChild(document.createElement("span")).attachShadow({ mode: "closed" });
+    let options;
+    host.getHTML = (o) => ((options = o), "");
+    domToText(host);
+    assert.equal(options.serializableShadowRoots, true);
+    assert.deepEqual(options.shadowRoots, [root, innerRoot]);
+  });
+});

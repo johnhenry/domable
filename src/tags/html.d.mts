@@ -96,6 +96,7 @@ export const ruby: TagFn;
 export const s: TagFn;
 export const samp: TagFn;
 export const script: TagFn;
+export const search: TagFn;
 export const section: TagFn;
 export const select: TagFn;
 export const slot: TagFn;

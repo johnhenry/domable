@@ -378,3 +378,12 @@ describe("SVG and MathML get the same semantics (#9)", () => {
     assert.equal(onclick.calls.length, 1);
   });
 });
+
+describe("style objects with !important", () => {
+  it("sets the priority instead of dropping the declaration", () => {
+    const el = createElement("p", { style: { color: "red !important", "margin-top": "1px !important" } });
+    assert.equal(el.style.getPropertyPriority("color"), "important");
+    assert.equal(el.style.getPropertyValue("color"), "red");
+    assert.equal(el.style.getPropertyPriority("margin-top"), "important");
+  });
+});
